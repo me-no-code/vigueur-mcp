@@ -3,7 +3,7 @@ title: "Dépannage et FAQ"
 level: guide
 tags: [troubleshooting, errors, faq, vigueur_status]
 summary: "Retrouvez le message que Vigueur vous a donné, comprenez ce qu'il signifie et que faire, et vérifiez votre installation avec vigueur_status."
-updated: 2026-11-24
+updated: 2026-12-23
 ---
 
 # Dépannage et FAQ
@@ -171,6 +171,11 @@ une phrase suit pour dire quand réessayer. Voir
 PISTE limite le nombre de requêtes qu'une application peut envoyer. Quand PISTE dit combien de temps
 attendre, le message l'indique ; sinon il dit
 `PISTE quota reached. Wait a moment and try again.` Attendez, puis reposez la question. Vigueur a déjà réessayé une fois de lui-même.
+
+Une attente de plusieurs heures signifie que la limite du jour de cette source est atteinte. La journée
+se termine à minuit UTC (1 h à Paris en hiver). Légifrance et Judilibre ont des quotas distincts :
+l'autre source peut donc encore répondre. Chaque programme qui utilise les identifiants de votre
+application compte dans les mêmes quotas. Voir [PISTE](../40-sources/03-piste.md#chaque-api-a-son-propre-quota).
 
 ### PISTE est indisponible ou a dépassé le délai
 

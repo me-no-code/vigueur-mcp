@@ -2,8 +2,8 @@
 title: "PISTE"
 level: reference
 tags: [sources, piste, quota, sandbox, production]
-summary: "Comprenez ce qu'est PISTE, en quoi le bac à sable et la production diffèrent, pourquoi une seule application sert les deux sources, comment se comporte le quota partagé, et comment Vigueur gère les nouvelles tentatives et les délais."
-updated: 2026-11-24
+summary: "Comprenez ce qu'est PISTE, en quoi le bac à sable et la production diffèrent, pourquoi une seule application sert les deux sources, comment se comporte le quota de chaque source, et comment Vigueur gère les nouvelles tentatives et les délais."
+updated: 2026-12-23
 ---
 
 # PISTE
@@ -43,19 +43,33 @@ PISTE a deux environnements, chacun avec ses propres adresses et ses propres app
 > un secret erroné, et `vigueur_status` ne peut pas distinguer les deux. La ligne de démarrage de Vigueur,
 > dans ses journaux, indique l'environnement utilisé.
 
-## Le quota partagé
+## Chaque API a son propre quota
 
-PISTE limite le nombre de requêtes qu'une application peut envoyer. Observé en novembre 2026 : le
-compteur de quota baissait aussi bien avec les appels à Légifrance qu'avec ceux à Judilibre, ce qui
-suggère un quota unique pour l'application, et non un par API. Vigueur ne connaît pas les limites
-exactes.
+PISTE limite le nombre de requêtes qu'une application peut envoyer à chaque API. Les limites comptent
+chaque requête faite avec les identifiants de votre application, quel que soit le programme qui
+l'envoie : Vigueur sur deux ordinateurs, ou Vigueur et un de vos scripts, consomment les mêmes quotas.
 
-- Une requête au-delà de la limite reçoit la réponse HTTP 429. Vigueur nomme ce cas `quota_exceeded` et
-  vous dit combien de temps attendre quand PISTE le précise.
+Observé en décembre 2026 :
+
+- **Légifrance et Judilibre sont comptés à part.** Une fois la limite du jour de Légifrance atteinte,
+  Légifrance a refusé chaque requête et demandé d'attendre la fin de la journée, tandis que Judilibre,
+  appelé avec la même application et le même jeton, continuait de répondre.
+- **Une journée se termine à minuit UTC** : 1 h à Paris en hiver, 2 h en été. L'attente que donne PISTE
+  court jusqu'à cette heure, elle peut donc durer plusieurs heures.
+- **Les réponses de Judilibre indiquent ses limites** : environ un million de requêtes par jour, et
+  environ 20 par seconde. Les réponses de Légifrance n'indiquent pas ses limites, et Vigueur ne les
+  connaît pas.
+
+Ce que cela signifie quand vous utilisez Vigueur :
+
+- Une requête au-delà d'une limite reçoit la réponse HTTP 429. Vigueur nomme ce cas `quota_exceeded` et
+  donne l'attente quand PISTE la précise, en secondes : `PISTE quota reached. Retry in about N s.` Une
+  attente de plusieurs heures signifie que la limite du jour de cette source est atteinte. L'autre
+  source peut encore répondre.
 - Pendant une centaine d'appels à environ deux requêtes par seconde (novembre 2026), aucun 429 n'a été
-  observé. Un usage ordinaire a peu de chances d'atteindre la limite ; une longue série de lectures, comme
-  la pagination dans de nombreuses décisions, consomme le quota plus vite.
-- `vigueur_status` affiche `quota_exceeded` et le délai pour une source dont le débit est limité.
+  observé. Une longue série de lectures, comme la pagination dans de nombreuses décisions, consomme un
+  quota plus vite.
+- `vigueur_status` affiche `quota_exceeded` et l'attente pour une source dont le débit est limité.
 
 ## Ce que fait Vigueur quand PISTE échoue
 
