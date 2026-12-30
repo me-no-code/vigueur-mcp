@@ -52,6 +52,7 @@ export function view(over: Partial<ArticleView> = {}, text = 'Texte officiel.'):
     warnings: [],
     url: link('LEGIARTI000000000001'),
     relocation: null,
+    earlierMove: null,
     ...over,
   };
 }

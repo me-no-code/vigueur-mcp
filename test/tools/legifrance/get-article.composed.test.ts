@@ -143,6 +143,18 @@ describe('legifrance_get_article over the composed server (fixtures)', () => {
     );
   });
 
+  // By id: the only recorded dated search for 1382 (fixture 03) is the one for 2015-01-01.
+  it('Code civil 1382 today: current text, with a first warning that its old text is now 1240', async () => {
+    const a = expectAnswer(await call({ id: 'LEGIARTI000032042379' }), FOUND);
+    expect(a.id).toBe('LEGIARTI000032042379');
+    expect(a.text).toContain('Les présomptions qui ne sont pas établies par la loi');
+    expect(a.status).toMatchObject({ state: 'in_force', from: '2016-10-01', until: null });
+    expect(a.warnings).toEqual([
+      'Earlier text moved — per Légifrance concordance, the text of art. 1382 until 2016-10-01 is now at Code civil - art. 1240 (V). A decision or facts from before 2016-10-01 citing art. 1382 mean that text, not the one shown: read it with "at_date" before 2016-10-01, or with "id" LEGIARTI000006438819.',
+    ]);
+    expect(a.relocation).toBeNull();
+  });
+
   it('a repealed article is reported with its periods, not as not found', async () => {
     const a = expectAnswer(await call({ code: 'Code du travail', number: 'R4217-2' }), {
       source: SOURCE,

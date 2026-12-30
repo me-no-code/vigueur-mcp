@@ -29,7 +29,7 @@ const { connect } = useServers();
 const answer = (
   r: GetArticleResult,
   outcome: string,
-  opts: { detailed?: boolean; requestedId?: string } = {},
+  opts: { detailed?: boolean; requestedId?: string; offset?: number } = {},
 ) =>
   expectAnswer(
     toolAnswer(
@@ -303,6 +303,94 @@ describe('buildGetArticleAnswer', () => {
     expect(a.relocation).toBe(
       'Content will move — per Légifrance concordance, the text of art. 7 as of 2026-11-12 will be at Code civil - art. 8 from 2027-01-01.',
     );
+  });
+
+  it('the number held another text before: a first warning naming where it went and how to read it', () => {
+    const a = answer(
+      found({
+        warnings: ['Repeal scheduled; Légifrance has not set its date.'],
+        earlierMove: {
+          from: summary({
+            id: 'LEGIARTI000006438819',
+            version: '1.0',
+            status: 'amended',
+            rawStatus: 'MODIFIE',
+            validFrom: '1804-03-21',
+            validTo: '2016-10-01',
+          }),
+          movedTo: [
+            {
+              id: 'LEGIARTI000032041571',
+              num: '1240',
+              codeTitle: 'Code civil',
+              label: 'Code civil - art. 1240 (V)',
+            },
+          ],
+        },
+      }),
+      'found',
+    );
+    expect(a.warnings).toEqual([
+      'Earlier text moved — per Légifrance concordance, the text of art. 7 until 2016-10-01 is now at Code civil - art. 1240 (V). A decision or facts from before 2016-10-01 citing art. 7 mean that text, not the one shown: read it with "at_date" before 2016-10-01, or with "id" LEGIARTI000006438819.',
+      'Repeal scheduled; Légifrance has not set its date.',
+    ]);
+    expect(a.relocation).toBeNull();
+  });
+
+  it('an earlier text moving after today: future tense; with no end date, the shown version start', () => {
+    const moved = [
+      {
+        id: 'LEGIARTI000000000009',
+        num: '8',
+        codeTitle: 'Code civil',
+        label: 'Code civil - art. 8',
+      },
+      {
+        id: 'LEGIARTI000000000010',
+        num: '9',
+        codeTitle: 'Code civil',
+        label: 'Code civil - art. 9',
+      },
+    ];
+    // Only the dates the sentence reads matter here: the earlier version's end, else the start
+    // of the version shown (2010-01-01).
+    const future = answer(
+      found({
+        earlierMove: {
+          from: summary({ validFrom: '2000-01-01', validTo: '2027-01-01' }),
+          movedTo: moved,
+        },
+      }),
+      'found',
+    );
+    expect(future.warnings[0]).toBe(
+      'Earlier text will move — per Légifrance concordance, the text of art. 7 until 2027-01-01 will be at Code civil - art. 8; Code civil - art. 9 from that date. A decision or facts from before 2027-01-01 citing art. 7 mean that text, not the one shown: read it with "at_date" before 2027-01-01, or with "id" LEGIARTI000000000002.',
+    );
+    const open = answer(
+      found({ earlierMove: { from: summary({ validFrom: '2000-01-01' }), movedTo: moved } }),
+      'found',
+    );
+    expect(open.warnings[0]).toContain('the text of art. 7 until 2010-01-01 is now at');
+  });
+
+  it('the earlier-text warning is on every page of a long article', () => {
+    const earlierMove = {
+      from: summary({ validFrom: '2000-01-01', validTo: '2010-01-01' }),
+      movedTo: [
+        {
+          id: 'LEGIARTI000000000009',
+          num: '8',
+          codeTitle: 'Code civil',
+          label: 'Code civil - art. 8',
+        },
+      ],
+    };
+    const r = found({ earlierMove }, 'x'.repeat(100_000));
+    const first = answer(r, 'found');
+    expect(first.next).not.toBeNull();
+    const second = answer(r, 'found', { offset: first.next.offset });
+    expect(first.warnings[0]).toMatch(/^Earlier text moved/);
+    expect(second.warnings).toEqual(first.warnings);
   });
 
   it('ambiguous with possibly more candidates says so', () => {

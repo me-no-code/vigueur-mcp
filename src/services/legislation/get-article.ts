@@ -49,6 +49,17 @@ export interface RelocationView extends Relocation {
   successor: VersionSummary | null;
 }
 
+/**
+ * Where the text of the version before the found one went, per Légifrance concordance: the
+ * number then held a text now found elsewhere (Code civil 1382 until 2016-10-01, now 1240).
+ */
+export interface EarlierMove {
+  /** The version just before the found one. */
+  from: VersionSummary;
+  /** Where its text now lives: other articles, never a version of this one. */
+  movedTo: ArticleRef[];
+}
+
 /** Where the content of the latest period of a number went, per Légifrance concordance. */
 export interface PeriodRelocation {
   /** The latest period: an ended version whose concordance was read. */
@@ -73,6 +84,8 @@ export interface ArticleView {
   warnings: string[];
   url: string;
   relocation: RelocationView | null;
+  /** The previous version's text now lives at another article: older citations mean that text. */
+  earlierMove: EarlierMove | null;
   neighbours?: { previous: Neighbour | null; next: Neighbour | null };
 }
 
@@ -109,7 +122,44 @@ function successorOf(record: ArticleRecord): DatedVersion | null {
   );
 }
 
+/** The latest version starting before the found one; still-born versions never applied. */
+function predecessorOf(record: ArticleRecord): DatedVersion | null {
+  const earlier = record.versions.filter(
+    (v): v is DatedVersion =>
+      v.status !== 'stillborn' && v.validFrom !== null && v.validFrom < record.version.validFrom,
+  );
+  return earlier.reduce<DatedVersion | null>(
+    (previous, v) => (previous === null || v.validFrom > previous.validFrom ? v : previous),
+    null,
+  );
+}
+
 const MOVE_WARNING = (reason: string) => `Could not check where this content moved (${reason}).`;
+const EARLIER_MOVE_WARNING = (reason: string) =>
+  `Could not check whether this article number held another text before (${reason}).`;
+
+/**
+ * Where the text of the previous version went, when Légifrance concordance places it at another
+ * article: the number is then reused, and a citation older than the found version means that
+ * text. Only the version just before is checked: Légifrance records a move on the version that
+ * moved, not on the versions that followed it.
+ */
+async function earlierMoveOf(
+  repo: LegislationRepository,
+  record: ArticleRecord,
+  ctx: CallContext | undefined,
+): Promise<EarlierMove | null> {
+  const previous = predecessorOf(record);
+  if (previous === null) return null;
+  const { to } = await repo.getConcordance(previous.id, ctx);
+  const ownIds = new Set([record.version.id, ...record.versions.map((v) => v.id)]);
+  const movedTo = to.filter(
+    (ref) =>
+      !ownIds.has(ref.id) &&
+      !(ref.num === record.version.number && ref.codeTitle === record.textTitle),
+  );
+  return movedTo.length === 0 ? null : { from: previous, movedTo };
+}
 
 /**
  * A found version with no later one: where its content went, from the concordance alone, when
@@ -234,12 +284,15 @@ async function found(
   if (record.version.validToUndetermined === true) {
     warnings.push('Repeal scheduled; Légifrance has not set its date.');
   }
-  // The relocation is extra information: its failure must not hide the article itself.
-  const relocation = await bestEffort(
-    () => relocationOf(repo, record, ctx),
-    warnings,
-    MOVE_WARNING,
-  );
+  // Both moves are extra information: their failure must not hide the article itself. Each
+  // check gets its own warning list, so the warnings keep one order whichever fails first.
+  const moveWarnings: string[] = [];
+  const earlierWarnings: string[] = [];
+  const [relocation, earlierMove] = await Promise.all([
+    bestEffort(() => relocationOf(repo, record, ctx), moveWarnings, MOVE_WARNING),
+    bestEffort(() => earlierMoveOf(repo, record, ctx), earlierWarnings, EARLIER_MOVE_WARNING),
+  ]);
+  warnings.push(...moveWarnings, ...earlierWarnings);
   const article: ArticleView = {
     record,
     asOf,
@@ -247,6 +300,7 @@ async function found(
     warnings,
     url: articleUrlFor(record.version.id),
     relocation,
+    earlierMove,
   };
   if (includeNeighbours) {
     article.neighbours = await neighboursOf(repo, record, asOf, warnings, ctx);
@@ -347,7 +401,9 @@ async function byCitation(
  *   it says where that content went per Légifrance concordance;
  * - a found version followed by another one says whether the next version has the same
  *   wording, and where its content moved per Légifrance concordance; one that ended (or is recorded
- *   as repealed) with no later version says where its content went, per concordance only.
+ *   as repealed) with no later version says where its content went, per concordance only;
+ * - a found version whose previous version's text moved to another article says so
+ *   (`earlierMove`): the number was reused, and older citations mean that other text.
  *   Best effort: a failure of these checks becomes a warning (only a cancellation fails the
  *   lookup).
  */

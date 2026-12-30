@@ -378,10 +378,12 @@ describe('createGetArticle — found article', () => {
         warnings: [],
         url: 'https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000032041571',
         relocation: null,
+        earlierMove: null,
       },
     });
     expect(calls.getArticle.map((c) => c.args)).toEqual([['LEGIARTI000032041571', TODAY]]);
-    expect(calls.getConcordance).toEqual([]);
+    // Only the previous version's links, to check whether the number held another text.
+    expect(calls.getConcordance.map((c) => c.args)).toEqual([['LEGIARTI000006437044']]);
   });
 
   it('1382 on 2015-01-01: old version, content moved to 1240 per concordance', async () => {
@@ -684,11 +686,12 @@ describe('createGetArticle — where content went when no later version exists',
     expect(calls.getArticle).toHaveLength(1); // no successor to read
   });
 
-  it('a found version with no end, no abrogation link and no successor costs no concordance call', async () => {
+  it('a found version with no end, no abrogation link and no successor reads no concordance of its own', async () => {
     const { getArticle, calls } = setup();
     const result = await getArticle({ code: 'Code civil', number: '1240' });
     expect(result.kind === 'found' && result.article.relocation).toBeNull();
-    expect(calls.getConcordance).toEqual([]);
+    // The one call is for the previous version (the earlier-text check), not this one.
+    expect(calls.getConcordance.map((c) => c.args)).toEqual([[OLD_1240.version.id]]);
   });
 
   it('an ended version whose concordance is empty has no relocation', async () => {
@@ -895,6 +898,177 @@ describe('createGetArticle — by id', () => {
     expect(message).toContain('KALIARTI');
     expect(message).toMatch(/number/);
     expect(calls.getArticle).toEqual([]);
+  });
+});
+
+describe('createGetArticle — the number held another text before', () => {
+  it('1382 today: the current text, and where the text it had until 2016-10-01 went', async () => {
+    const { getArticle, calls } = setup();
+    const result = await getArticle({ code: 'Code civil', number: '1382' });
+    if (result.kind !== 'found') throw new Error(`expected found, got ${result.kind}`);
+    expect(result.article.record.version.id).toBe(NEW_1382.version.id);
+    expect(result.article.earlierMove).toEqual({
+      from: NEW_1382.versions[0],
+      movedTo: [REF_1240],
+    });
+    expect(result.article.relocation).toBeNull();
+    expect(result.article.warnings).toEqual([]);
+    expect(calls.getConcordance.map((c) => c.args)).toEqual([[OLD_1382.version.id]]);
+  });
+
+  it('the same by id, and on any date the current version covers', async () => {
+    const { getArticle } = setup();
+    const byId = await getArticle({ id: NEW_1382.version.id });
+    const dated = await getArticle({ code: 'Code civil', number: '1382', atDate: '2018-06-01' });
+    for (const result of [byId, dated]) {
+      expect(result.kind === 'found' && result.article.earlierMove?.movedTo).toEqual([REF_1240]);
+    }
+  });
+
+  it('the first version of a number has no earlier text to check', async () => {
+    const { getArticle, calls } = setup();
+    const result = await getArticle({ code: 'Code civil', number: '1382', atDate: '2015-01-01' });
+    expect(result.kind === 'found' && result.article.earlierMove).toBeNull();
+    // The one call is the relocation of the found version itself.
+    expect(calls.getConcordance.map((c) => c.args)).toEqual([[OLD_1382.version.id]]);
+  });
+
+  it('links to this article itself (any of its versions, or its number in its code) are no move', async () => {
+    const sameNumber = { ...REF_1240, id: 'LEGIARTI000000000999', num: '1382' };
+    const ownVersion = { ...REF_1240, id: NEW_1382.version.id, num: '1382' };
+    const { getArticle } = setup({
+      concordance: { [OLD_1382.version.id]: { from: [], to: [ownVersion, sameNumber] } },
+    });
+    const result = await getArticle({ code: 'Code civil', number: '1382' });
+    expect(result.kind === 'found' && result.article.earlierMove).toBeNull();
+  });
+
+  it('the same number in another code is a move', async () => {
+    const otherCode = {
+      ...REF_1240,
+      id: 'LEGIARTI000000000998',
+      num: '1382',
+      codeTitle: 'Code de commerce',
+    };
+    const { getArticle } = setup({
+      concordance: { [OLD_1382.version.id]: { from: [], to: [otherCode] } },
+    });
+    const result = await getArticle({ code: 'Code civil', number: '1382' });
+    expect(result.kind === 'found' && result.article.earlierMove?.movedTo).toEqual([otherCode]);
+  });
+
+  it('checks only the latest earlier version that applied, skipping a still-born one', async () => {
+    const [v1, v2, stillborn, v3] = lineage(
+      makeArticle({
+        id: 'LEGIARTI000000000401',
+        num: 'R2',
+        codeTitle: 'Code du travail',
+        status: 'amended',
+        validFrom: '2000-01-01',
+        validTo: '2010-01-01',
+      }),
+      makeArticle({
+        id: 'LEGIARTI000000000402',
+        num: 'R2',
+        codeTitle: 'Code du travail',
+        status: 'amended',
+        validFrom: '2010-01-01',
+        validTo: '2020-01-01',
+      }),
+      makeArticle({
+        id: 'LEGIARTI000000000403',
+        num: 'R2',
+        codeTitle: 'Code du travail',
+        status: 'stillborn',
+        validFrom: '2019-01-01',
+        validTo: '2018-01-01',
+      }),
+      makeArticle({
+        id: 'LEGIARTI000000000404',
+        num: 'R2',
+        codeTitle: 'Code du travail',
+        validFrom: '2020-01-01',
+      }),
+    );
+    const { getArticle, calls } = setup({
+      articles: [v1, v2, stillborn, v3],
+      // A move recorded on the first version only: two versions back, so not checked.
+      concordance: { [v1.version.id]: { from: [], to: [REF_1240] } },
+    });
+    const result = await getArticle({ id: v3.version.id });
+    expect(result.kind === 'found' && result.article.earlierMove).toBeNull();
+    expect(calls.getConcordance.map((c) => c.args)).toEqual([[v2.version.id]]);
+  });
+
+  it('a failing check leaves the article found, with its own warning', async () => {
+    const { getArticle } = setup({
+      overrides: {
+        getConcordance: async () => {
+          throw new VigueurError('upstream_unavailable', 'Légifrance: service unavailable.');
+        },
+      },
+    });
+    const result = await getArticle({ code: 'Code civil', number: '1382' });
+    if (result.kind !== 'found') throw new Error(`expected found, got ${result.kind}`);
+    expect(result.article.record.version.id).toBe(NEW_1382.version.id);
+    expect(result.article.earlierMove).toBeNull();
+    expect(result.article.warnings).toEqual([
+      'Could not check whether this article number held another text before (Légifrance: service unavailable).',
+    ]);
+  });
+
+  it('both checks failing give the relocation warning first, whichever fails first', async () => {
+    const [first, second, third] = lineage(
+      makeArticle({
+        id: 'LEGIARTI000000000501',
+        num: 'R3',
+        codeTitle: 'Code du travail',
+        status: 'amended',
+        validFrom: '2000-01-01',
+        validTo: '2010-01-01',
+      }),
+      makeArticle({
+        id: 'LEGIARTI000000000502',
+        num: 'R3',
+        codeTitle: 'Code du travail',
+        status: 'amended',
+        validFrom: '2010-01-01',
+        validTo: '2020-01-01',
+      }),
+      makeArticle({
+        id: 'LEGIARTI000000000503',
+        num: 'R3',
+        codeTitle: 'Code du travail',
+        validFrom: '2020-01-01',
+      }),
+    );
+    const { getArticle } = setup({
+      articles: [first, second, third],
+      overrides: {
+        // The earlier check (on `first`) fails at once; the relocation (on `second`) later.
+        getConcordance: async (id) => {
+          if (id === second.version.id) await new Promise((r) => setTimeout(r, 5));
+          throw new VigueurError('upstream_unavailable', `failed ${id}`);
+        },
+      },
+    });
+    const result = await getArticle({ id: second.version.id, atDate: '2015-01-01' });
+    expect(result.kind === 'found' && result.article.warnings).toEqual([
+      `Could not check where this content moved (failed ${second.version.id}).`,
+      `Could not check whether this article number held another text before (failed ${first.version.id}).`,
+    ]);
+  });
+
+  it('a cancelled check cancels the lookup', async () => {
+    const cancelled = new VigueurError('cancelled', 'Légifrance: request cancelled.');
+    const { getArticle } = setup({
+      overrides: {
+        getConcordance: async () => {
+          throw cancelled;
+        },
+      },
+    });
+    await expect(getArticle({ code: 'Code civil', number: '1382' })).rejects.toBe(cancelled);
   });
 });
 

@@ -3,7 +3,7 @@ title: "legifrance_get_article"
 level: reference
 tags: [tool, legifrance, article, code]
 summary: "Lire un article d'un code français à une date donnée, et voir s'il était en vigueur à cette date et où son contenu a été déplacé."
-updated: 2026-11-23
+updated: 2026-12-22
 ---
 
 # legifrance_get_article
@@ -45,7 +45,9 @@ Le champ `outcome` indique le type de réponse obtenu : `found`, `not_in_force`,
 {
   "source": "Légifrance",
   "outcome": "found",
-  "warnings": [],
+  "warnings": [
+    "Earlier text moved — per Légifrance concordance, the text of art. 1240 until 2016-10-01 is now at Code civil - art. 1342-3 (V). A decision or facts from before 2016-10-01 citing art. 1240 mean that text, not the one shown: read it with \"at_date\" before 2016-10-01, or with \"id\" LEGIARTI000006437044."
+  ],
   "id": "LEGIARTI000032041571",
   "link": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000032041571",
   "status": {
@@ -117,6 +119,16 @@ Le champ `outcome` indique le type de réponse obtenu : `found`, `not_in_force`,
 ```
 
 Quand le déplacement est à venir, la phrase est `Content will move — per Légifrance concordance, … will be at … from <date>.` Quand Légifrance n'enregistre aucun déplacement et qu'une version suivante existe, la phrase dit seulement si cette version a la même rédaction : `The next version (in force from 2020-01-01, id LEGIARTI000000000002) has a different wording.` ou `… has the same wording.` Vigueur compare les deux textes tels quels, en ne laissant de côté que la typographie (forme des apostrophes et des tirets, espaces) : un changement de majuscule, d'accent ou de ponctuation est une rédaction différente. Sinon, `relocation` vaut `null`.
+
+Un numéro d'article peut être réutilisé : jusqu'au 2016-10-01, l'art. 1382 du Code civil portait la règle de la responsabilité pour faute, devenue l'art. 1240 ; depuis, l'art. 1382 porte un autre texte. Quand Légifrance enregistre que le texte de la version juste avant celle affichée est allé dans un autre article, la réponse vous en avertit en premier, car une décision ou des faits antérieurs à cette date visent cet autre texte :
+
+```
+"warnings": [
+  "Earlier text moved — per Légifrance concordance, the text of art. 1382 until 2016-10-01 is now at Code civil - art. 1240 (V). A decision or facts from before 2016-10-01 citing art. 1382 mean that text, not the one shown: read it with \"at_date\" before 2016-10-01, or with \"id\" LEGIARTI000006438819."
+]
+```
+
+Quand cette date est postérieure à aujourd'hui, la phrase est `Earlier text will move — per Légifrance concordance, … will be at … from that date.` Pour lire le texte antérieur, redemandez avec une `at_date` antérieure à la date donnée, ou avec l'`id` donné.
 
 Avec `include_neighbours`, `neighbours` donne l'article précédent et l'article suivant de la section. Un voisin qui n'existe pas, ou qui n'a pas pu être lu, vaut `null` (un avertissement en donne alors la raison) :
 
@@ -204,6 +216,8 @@ Avertissements que vous pouvez rencontrer, chacun étant une entrée de `warning
 - `Légifrance marks this version in force, but also records its abrogation by <text> (effective <date>).` Le libellé de Légifrance et l'abrogation qu'il enregistre se contredisent ; la réponse montre les deux et ne tranche pas.
 - `Repeal scheduled; Légifrance has not set its date.`
 - `Could not check where this content moved (<reason>).` L'article est affiché sans la vérification du déplacement.
+- `Earlier text moved — per Légifrance concordance, the text of art. <number> until <date> is now at <article>. …` Le numéro portait un autre texte avant la version affichée (voir plus haut).
+- `Could not check whether this article number held another text before (<reason>).` L'article est affiché sans cette vérification.
 - `Could not read the neighbouring articles (<reason>).`
 
 ### Un long article, découpé en pages
@@ -391,6 +405,7 @@ Les autres erreurs (identifiants manquants, quota, source indisponible, aucune r
 - L'outil lit les articles de codes par leur numéro, et les articles de codes, de lois et de conventions collectives par leur identifiant. Il ne lit pas les lois ou décrets entiers : utilisez [`legifrance_get_text`](legifrance_get_text.md).
 - Il trouve un article par son numéro, non par ses mots : pour trouver des articles sur un sujet, utilisez [`legifrance_search_legislation`](legifrance_search_legislation.md).
 - Quand un contenu a été déplacé, la réponse s'appuie sur les concordances que Légifrance a lui-même enregistrées. Sans concordance, elle dit seulement si la version suivante a la même rédaction, et non où le contenu est allé.
+- Le fait que le numéro ait porté un autre texte est vérifié sur la version juste avant celle affichée, grâce aux concordances de Légifrance. Un déplacement enregistré sur une version plus ancienne, deux versions en arrière ou plus, n'est pas signalé : quand une citation est ancienne, donnez sa date en `at_date`.
 
 ## Voir aussi
 
