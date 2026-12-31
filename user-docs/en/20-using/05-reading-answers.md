@@ -3,7 +3,7 @@ title: Reading Vigueur's answers
 level: guide
 tags: [answers, envelope, status, links, pagination, errors]
 summary: "Understand the parts every Vigueur answer shares: the envelope fields, the kind of answer, the in-force status, warnings, paging, cached content and errors."
-updated: 2026-11-23
+updated: 2026-12-31
 ---
 
 # Reading Vigueur's answers
@@ -271,7 +271,7 @@ An error has no `warnings` and no `cached`. The `kind` values:
 |---|---|---|
 | `credentials_invalid` | Credentials rejected | The message alone, for example `PISTE rejected the credentials (HTTP 401).` |
 | `forbidden` | Access refused (HTTP 403) | The message alone: `<source>: access refused (HTTP 403)` |
-| `quota_exceeded` | Quota reached | `PISTE quota reached. Retry in about N s.` (or `Wait a moment and try again.`) |
+| `quota_exceeded` | Quota reached | `PISTE quota reached. Retry in about 30 s.` (or `12 min`, `7 h 49 min (at about 00:00 UTC)`; or `Wait a moment and try again.`) |
 | `upstream_unavailable` | PISTE down or slow | `PISTE is unavailable or timed out. Wait a moment and try again…` |
 | `unexpected_response` | Unexpected response, or one over 64 MB | The source returned something Vigueur does not understand, possibly an API change |
 | `not_found` | The source answered that the thing asked for does not exist (HTTP 404) | The message alone: `<source>: not found (HTTP 404)` |

@@ -3,7 +3,7 @@ title: "Dépannage et FAQ"
 level: guide
 tags: [troubleshooting, errors, faq, vigueur_status]
 summary: "Retrouvez le message que Vigueur vous a donné, comprenez ce qu'il signifie et que faire, et vérifiez votre installation avec vigueur_status."
-updated: 2026-12-23
+updated: 2026-12-31
 ---
 
 # Dépannage et FAQ
@@ -62,7 +62,7 @@ Un problème apparaît comme un `state` autre que `ok` dans l'entrée de la sour
 | `unavailable` | PISTE n'a pas répondu à temps, n'a pas pu être joint, ou a répondu par une erreur de serveur | [PISTE est indisponible](#piste-est-indisponible-ou-a-dépassé-le-délai) |
 
 Quand Vigueur n'a pas de jeton valide, la vérification se connecte d'abord à PISTE (jusqu'à
-10 secondes). Elle interroge ensuite chaque source une fois et attend sa réponse jusqu'à 8 secondes.
+10 secondes par essai, deux essais au plus). Elle interroge ensuite chaque source une fois et attend sa réponse jusqu'à 8 secondes.
 Une source qui rejette le jeton (HTTP 401) est interrogée une seconde fois avec un nouveau jeton.
 
 ### L'assistant dit n'avoir que `vigueur_status`, ou ne trouve pas les autres outils de Vigueur
@@ -170,9 +170,10 @@ une phrase suit pour dire quand réessayer. Voir
 
 PISTE limite le nombre de requêtes qu'une application peut envoyer. Quand PISTE dit combien de temps
 attendre, le message l'indique ; sinon il dit
-`PISTE quota reached. Wait a moment and try again.` Attendez, puis reposez la question. Vigueur a déjà réessayé une fois de lui-même.
+`PISTE quota reached. Wait a moment and try again.` Attendez, puis reposez la question. Quand l'attente est de 10 secondes ou moins, Vigueur a déjà
+réessayé une fois de lui-même ; une attente plus longue est signalée tout de suite.
 
-Une attente de plusieurs heures signifie que la limite du jour de cette source est atteinte. La journée
+Une attente de plusieurs heures, comme `Retry in about 7 h 49 min (at about 00:00 UTC).`, signifie que la limite du jour de cette source est atteinte. La journée
 se termine à minuit UTC (1 h à Paris en hiver). Légifrance et Judilibre ont des quotas distincts :
 l'autre source peut donc encore répondre. Chaque programme qui utilise les identifiants de votre
 application compte dans les mêmes quotas. Voir [PISTE](../40-sources/03-piste.md#chaque-api-a-son-propre-quota).
@@ -192,8 +193,9 @@ Les messages que vous pouvez voir (`kind` `upstream_unavailable`), chacun suivi 
 Vigueur attend jusqu'à 10 secondes la réponse à chaque requête envoyée à PISTE, et jusqu'à
 30 secondes pour une requête qui lit un texte entier, la table des matières d'un code ou un journal
 des modifications. Une requête vers Légifrance ou Judilibre qui échoue ainsi est tentée une seconde
-fois avant que Vigueur abandonne ; une connexion à PISTE qui échoue (les messages
-`PISTE authentication`) ne l'est pas. Vérifiez votre connexion internet, attendez un moment et
+fois avant que Vigueur abandonne. C'est aussi le cas d'une connexion à PISTE (les messages
+`PISTE authentication`) qui dépasse le délai, ne joint pas PISTE ou reçoit un HTTP 5xx ; une
+connexion qui renvoie une réponse inattendue ne l'est pas. Vérifiez votre connexion internet, attendez un moment et
 reposez la question. Si l'échec persiste, vérifiez sur piste.gouv.fr s'il y a un incident en cours.
 
 ### Une source affiche `unexpected_response`
