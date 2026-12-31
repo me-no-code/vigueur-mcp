@@ -66,12 +66,7 @@ export interface JudilibreSearchPage {
 }
 
 export type DecisionZone =
-  | 'introduction'
-  | 'expose'
-  | 'moyens'
-  | 'motivations'
-  | 'dispositif'
-  | 'annexes';
+  'introduction' | 'expose' | 'moyens' | 'motivations' | 'dispositif' | 'annexes';
 
 /** A zone of the decision text; UTF-16 offsets into `text` (usable with `String.prototype.slice`). */
 export interface ZoneSegment {
