@@ -3,7 +3,7 @@ title: "PISTE"
 level: reference
 tags: [sources, piste, quota, sandbox, production]
 summary: "Comprenez ce qu'est PISTE, en quoi le bac à sable et la production diffèrent, pourquoi une seule application sert les deux sources, comment se comporte le quota de chaque source, et comment Vigueur gère les nouvelles tentatives et les délais."
-updated: 2026-12-23
+updated: 2026-12-31
 ---
 
 # PISTE
@@ -63,7 +63,9 @@ Observé en décembre 2026 :
 Ce que cela signifie quand vous utilisez Vigueur :
 
 - Une requête au-delà d'une limite reçoit la réponse HTTP 429. Vigueur nomme ce cas `quota_exceeded` et
-  donne l'attente quand PISTE la précise, en secondes : `PISTE quota reached. Retry in about N s.` Une
+  donne l'attente quand PISTE la précise : en secondes sous une minute
+  (`PISTE quota reached. Retry in about 30 s.`), sinon en minutes, ou en heures et minutes suivies de
+  l'heure UTC où l'attente prend fin (`Retry in about 7 h 49 min (at about 00:00 UTC).`). Une
   attente de plusieurs heures signifie que la limite du jour de cette source est atteinte. L'autre
   source peut encore répondre.
 - Pendant une centaine d'appels à environ deux requêtes par seconde (novembre 2026), aucun 429 n'a été
@@ -75,9 +77,10 @@ Ce que cela signifie quand vous utilisez Vigueur :
 
 | Situation | Comportement de Vigueur |
 |---|---|
-| HTTP 429 (quota) | Attend et réessaie une fois. L'attente est le délai que donne PISTE, jusqu'à 10 secondes ; sans délai donné, une demi-seconde. Si cela échoue de nouveau, vous recevez la réponse de quota. |
+| HTTP 429 (quota) | Attend et réessaie une fois quand PISTE demande d'attendre 10 secondes ou moins ; sans délai donné, après une demi-seconde. Si cela échoue de nouveau, vous recevez la réponse de quota. Un délai plus long, comme celui qui court jusqu'à la fin de la journée, n'est pas attendu : un nouvel essai serait refusé lui aussi, vous recevez donc la réponse de quota tout de suite. |
 | HTTP 5xx, erreur réseau ou délai dépassé | Réessaie une fois après une demi-seconde. Si cela échoue de nouveau, vous recevez `PISTE is unavailable or timed out`. |
-| La connexion à PISTE (obtenir un jeton) échoue | Pas de nouvel essai. Une connexion refusée est signalée comme des identifiants rejetés ; une connexion qui dépasse le délai ou échoue autrement, comme `PISTE is unavailable or timed out`. |
+| La connexion à PISTE (obtenir un jeton) dépasse le délai, ne joint pas PISTE ou reçoit un HTTP 5xx | Réessaie une fois après une demi-seconde. Si cela échoue de nouveau, vous recevez `PISTE is unavailable or timed out`. |
+| La connexion à PISTE échoue autrement | Pas de nouvel essai. Une connexion refusée (HTTP 400 ou 401) est signalée comme des identifiants rejetés ; tout autre échec, comme `PISTE is unavailable or timed out`. |
 | HTTP 401 (jeton rejeté) | Écarte le jeton, en obtient un nouveau et réessaie une fois. S'il est rejeté de nouveau, vous recevez la réponse d'identifiants rejetés. |
 | HTTP 403 | Pas de nouvel essai. Signalé comme un accès refusé : vérifiez que l'application est abonnée à l'API. |
 | HTTP 404 | Pas de nouvel essai. Signalé comme introuvable. |
@@ -88,7 +91,7 @@ Ce que cela signifie quand vous utilisez Vigueur :
 table des matières d'un code ou un journal des modifications attend jusqu'à 30 secondes, car ces
 réponses peuvent être volumineuses. Un appel d'outil entier, nouvelle tentative comprise, abandonne
 au bout de 45 secondes et dit que la source « did not answer within 45 s ». L'obtention d'un jeton
-attend aussi jusqu'à 10 secondes. Les vérifications de `vigueur_status` attendent jusqu'à 8 secondes
+attend aussi jusqu'à 10 secondes par essai. Les vérifications de `vigueur_status` attendent jusqu'à 8 secondes
 chacune et ne sont pas relancées, sauf une fois avec un nouveau jeton après un HTTP 401.
 
 **Rapidité.** Observé en novembre 2026 : Judilibre répondait en général en un dixième de seconde environ

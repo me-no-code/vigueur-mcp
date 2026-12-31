@@ -3,7 +3,7 @@ title: Troubleshooting and FAQ
 level: guide
 tags: [troubleshooting, errors, faq, vigueur_status]
 summary: Find the message Vigueur gave you, learn what it means and what to do, and check your setup with vigueur_status.
-updated: 2026-12-23
+updated: 2026-12-31
 ---
 
 # Troubleshooting and FAQ
@@ -61,7 +61,7 @@ are:
 | `unexpected_response` | PISTE answered, but not as Vigueur expects | [A source shows `unexpected_response`](#a-source-shows-unexpected_response) |
 | `unavailable` | PISTE did not answer in time, could not be reached, or answered with a server error | [PISTE is unavailable](#piste-is-unavailable-or-timed-out) |
 
-When Vigueur holds no valid token, the check first signs in to PISTE (up to 10 seconds). It then
+When Vigueur holds no valid token, the check first signs in to PISTE (up to 10 seconds a try, two tries at most). It then
 asks each source once and waits up to 8 seconds for it. A source that rejects the token (HTTP 401)
 is asked once more with a new token.
 
@@ -164,9 +164,10 @@ about when to try again. See [Reading Vigueur's answers](../20-using/05-reading-
 
 PISTE limits how many requests an application can make. When PISTE says how long to wait, the
 message gives it; otherwise it reads `PISTE quota reached. Wait a moment and try again.` Wait, then
-ask again. Vigueur has already retried once by itself.
+ask again. When the wait is 10 seconds or less, Vigueur has already retried once by itself; a
+longer wait is reported at once.
 
-A wait of several hours means the day's limit for that source is reached. The day ends at midnight
+A wait of several hours, such as `Retry in about 7 h 49 min (at about 00:00 UTC).`, means the day's limit for that source is reached. The day ends at midnight
 UTC (01:00 in Paris in winter). Légifrance and Judilibre have separate quotas, so the other source
 may still answer. Every program that uses your application's credentials counts toward the same
 quotas. See [PISTE](../40-sources/03-piste.md#each-api-has-its-own-quota).
@@ -185,8 +186,9 @@ The messages you may see (`kind` `upstream_unavailable`), each followed by
 
 Vigueur waits up to 10 seconds for each request to PISTE, and up to 30 seconds for a request that
 reads a whole text, a code's table of contents or a change log. A request to Légifrance or
-Judilibre that fails this way is tried a second time before Vigueur gives up; a failed sign-in to
-PISTE (the `PISTE authentication` messages) is not. Check your internet connection, wait a moment,
+Judilibre that fails this way is tried a second time before Vigueur gives up. So is a sign-in to
+PISTE that times out, cannot reach PISTE or gets an HTTP 5xx; a sign-in that returns an unexpected
+response is not. Check your internet connection, wait a moment,
 and ask again. If it keeps failing, check piste.gouv.fr for incidents.
 
 ### A source shows `unexpected_response`

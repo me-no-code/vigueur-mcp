@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createTokenProvider } from '../../../src/clients/piste/auth.js';
 import { VigueurError } from '../../../src/shared/errors.js';
 import { fakeFetch } from '../../helpers/fake-fetch.js';
@@ -12,15 +12,23 @@ function provider(
   now: () => number = () => 0,
 ) {
   const ff = fakeFetch(handler);
+  const sleeps: number[] = [];
   const tp = createTokenProvider({
     tokenUrl: TOKEN_URL,
     clientId: 'id-123',
     clientSecret: 'secret-456',
     fetch: ff.fetch,
     now,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+    },
   });
-  return { tp, calls: ff.calls };
+  return { tp, calls: ff.calls, sleeps };
 }
+
+const networkError = () => {
+  throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+};
 
 describe('createTokenProvider', () => {
   it('posts client credentials as form data', async () => {
@@ -100,35 +108,74 @@ describe('createTokenProvider', () => {
     },
   );
 
-  it('maps network failure to upstream_unavailable', async () => {
-    const { tp } = provider(() => {
-      throw new TypeError('fetch failed');
-    });
+  it('maps network failure to upstream_unavailable, after one retry', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { tp, calls, sleeps } = provider(networkError);
     const err = await tp.getToken().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(VigueurError);
     expect((err as VigueurError).kind).toBe('upstream_unavailable');
+    expect((err as VigueurError).message).toBe('PISTE authentication failed: network error.');
     expect((err as VigueurError).message).not.toContain('fetch failed');
+    expect(calls).toHaveLength(2);
+    expect(sleeps).toEqual([500]);
+    // The system code is logged, never the request: it carries the client secret.
+    expect(log.mock.calls).toEqual([
+      ['vigueur: PISTE authentication network error (ECONNRESET)'],
+      ['vigueur: PISTE authentication network error (ECONNRESET)'],
+    ]);
   });
 
-  it('maps 503 to upstream_unavailable', async () => {
-    const { tp } = provider(() => new Response('down', { status: 503 }));
-    await expect(tp.getToken()).rejects.toMatchObject({ kind: 'upstream_unavailable' });
-  });
-
-  it('maps a timeout to upstream_unavailable', async () => {
-    const ff = fakeFetch(() => {
-      throw new DOMException('aborted', 'TimeoutError');
+  it('maps 503 to upstream_unavailable, after one retry', async () => {
+    const { tp, calls } = provider(() => new Response('down', { status: 503 }));
+    await expect(tp.getToken()).rejects.toMatchObject({
+      kind: 'upstream_unavailable',
+      message: 'PISTE authentication is unavailable (HTTP 503).',
     });
-    const tp = createTokenProvider({
-      tokenUrl: TOKEN_URL,
-      clientId: 'id-123',
-      clientSecret: 'secret-456',
-      fetch: ff.fetch,
+    expect(calls).toHaveLength(2);
+  });
+
+  it('maps a timeout to upstream_unavailable, after one retry', async () => {
+    const { tp, calls } = provider(() => {
+      throw new DOMException('aborted', 'TimeoutError');
     });
     await expect(tp.getToken()).rejects.toMatchObject({
       kind: 'upstream_unavailable',
       message: 'PISTE authentication timed out.',
     });
+    expect(calls).toHaveLength(2);
+  });
+
+  it.each([
+    ['a network error', networkError],
+    [
+      'a timeout',
+      () => {
+        throw new DOMException('aborted', 'TimeoutError');
+      },
+    ],
+    ['HTTP 500', () => new Response('down', { status: 500 })],
+    ['HTTP 503', () => new Response('down', { status: 503 })],
+  ])('signs in on the second try after %s', async (_, first) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let n = 0;
+    const { tp, calls, sleeps } = provider(() => (n++ === 0 ? first() : tokenResponse()));
+    await expect(tp.getToken()).resolves.toBe('tok-1');
+    expect(calls).toHaveLength(2);
+    expect(sleeps).toEqual([500]);
+  });
+
+  it.each([
+    ['HTTP 400', () => new Response('', { status: 400 }), 'credentials_invalid'],
+    ['HTTP 401', () => new Response('', { status: 401 }), 'credentials_invalid'],
+    ['HTTP 403', () => new Response('', { status: 403 }), 'upstream_unavailable'],
+    ['HTTP 429', () => new Response('', { status: 429 }), 'upstream_unavailable'],
+    ['a redirect', () => new Response('', { status: 302 }), 'upstream_unavailable'],
+    ['a malformed answer', () => Response.json({ access_token: 'x' }), 'upstream_unavailable'],
+  ])('does not retry %s', async (_, answer, kind) => {
+    const { tp, calls, sleeps } = provider(answer);
+    await expect(tp.getToken()).rejects.toMatchObject({ kind });
+    expect(calls).toHaveLength(1);
+    expect(sleeps).toEqual([]);
   });
 
   it('maps a malformed token response to upstream_unavailable', async () => {
@@ -138,14 +185,14 @@ describe('createTokenProvider', () => {
     await expect(tp2.getToken()).rejects.toMatchObject({ kind: 'upstream_unavailable' });
   });
 
-  it('retries after a failed in-flight request', async () => {
+  it('asks again after a failed in-flight request', async () => {
     let n = 0;
     const { tp, calls } = provider(() =>
-      n++ === 0 ? new Response('down', { status: 503 }) : tokenResponse(),
+      n++ < 2 ? new Response('down', { status: 503 }) : tokenResponse(),
     );
     await expect(tp.getToken()).rejects.toBeInstanceOf(VigueurError);
     await expect(tp.getToken()).resolves.toBe('tok-1');
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
   });
 
   it('an aborted waiter rejects as cancelled without aborting the shared request', async () => {

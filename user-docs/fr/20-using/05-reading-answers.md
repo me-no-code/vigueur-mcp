@@ -3,7 +3,7 @@ title: "Lire les réponses de Vigueur"
 level: guide
 tags: [answers, envelope, status, links, pagination, errors]
 summary: "Comprenez les parties communes à toutes les réponses de Vigueur : les champs de l'enveloppe, le type de réponse, l'état de vigueur, les avertissements, la pagination, le contenu en cache et les erreurs."
-updated: 2026-11-23
+updated: 2026-12-31
 ---
 
 # Lire les réponses de Vigueur
@@ -277,7 +277,7 @@ Une erreur n'a ni `warnings` ni `cached`. Les valeurs de `kind` :
 |---|---|---|
 | `credentials_invalid` | Identifiants rejetés | Le message seul, par exemple `PISTE rejected the credentials (HTTP 401).` |
 | `forbidden` | Accès refusé (HTTP 403) | Le message seul : `<source>: access refused (HTTP 403)` |
-| `quota_exceeded` | Quota atteint | `PISTE quota reached. Retry in about N s.` (ou `Wait a moment and try again.`) |
+| `quota_exceeded` | Quota atteint | `PISTE quota reached. Retry in about 30 s.` (ou `12 min`, `7 h 49 min (at about 00:00 UTC)` ; ou `Wait a moment and try again.`) |
 | `upstream_unavailable` | PISTE en panne ou lent | `PISTE is unavailable or timed out. Wait a moment and try again…` |
 | `unexpected_response` | Réponse inattendue, ou de plus de 64 Mo | La source a renvoyé quelque chose que Vigueur ne comprend pas, peut-être un changement d'API |
 | `not_found` | La source a répondu que ce qui est demandé n'existe pas (HTTP 404) | Le message seul : `<source>: not found (HTTP 404)` |
