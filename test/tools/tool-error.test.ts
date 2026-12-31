@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type ErrorKind, VigueurError } from '../../src/shared/errors.js';
 import { MAX_TOOL_TEXT } from '../../src/tools/format.js';
-import { toolError } from '../../src/tools/tool-error.js';
+import { formatWait, toolError } from '../../src/tools/tool-error.js';
 import { expectToolError } from '../helpers/answer.js';
 
 const hints: Record<
@@ -59,6 +59,43 @@ describe('toolError hints', () => {
       request,
     });
     expect(expectToolError(unknown, 'quota_exceeded').error.message).toContain('Wait a moment');
+  });
+
+  it('gives a long quota wait in hours and minutes, with the UTC time it ends', () => {
+    const e = toolError(
+      new VigueurError('quota_exceeded', 'Légifrance: rate limit reached (HTTP 429)', {
+        source: 'legifrance',
+        status: 429,
+        retryAfterSeconds: 28107,
+      }),
+      { source: 'legifrance', request, now: () => new Date('2026-12-23T16:11:33Z') },
+    );
+    expect(expectToolError(e, 'quota_exceeded').error.message).toBe(
+      'Légifrance: rate limit reached (HTTP 429) PISTE quota reached. Retry in about 7 h 49 min (at about 00:00 UTC).',
+    );
+  });
+});
+
+describe('formatWait', () => {
+  const now = new Date('2026-12-23T16:11:33Z');
+
+  it('keeps seconds under a minute', () => {
+    expect(formatWait(0, now)).toBe('0 s');
+    expect(formatWait(59, now)).toBe('59 s');
+  });
+
+  it('gives minutes, rounded up, under an hour', () => {
+    expect(formatWait(60, now)).toBe('1 min');
+    expect(formatWait(61, now)).toBe('2 min');
+    expect(formatWait(3540, now)).toBe('59 min');
+  });
+
+  it('gives hours and minutes from an hour on, with the end time in UTC', () => {
+    expect(formatWait(3600, now)).toBe('1 h (at about 17:12 UTC)');
+    expect(formatWait(28107, now)).toBe('7 h 49 min (at about 00:00 UTC)');
+    expect(formatWait(28107, new Date('2026-12-23T16:11:00Z'))).toBe(
+      '7 h 49 min (at about 00:00 UTC)',
+    );
   });
 
   it('adds no hint for credentials_invalid, forbidden, not_found, invalid_input, cancelled and deadline', () => {

@@ -5,12 +5,28 @@ import { VERSION } from '../version.js';
 import { isoSecond, logOversize, type Pointer } from './envelope.js';
 import { DEFAULT_DEADLINE_MS, deadlineHit } from './format.js';
 
+/**
+ * A wait PISTE asks for, in words: seconds under a minute ("30 s"), else minutes rounded up
+ * ("12 min", "7 h 49 min"). From an hour on, the time it ends follows, in UTC and rounded up to
+ * the minute ("7 h 49 min (at about 00:00 UTC)").
+ */
+export function formatWait(seconds: number, now: Date): string {
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.ceil(seconds / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  const wait = m === 0 ? `${h} h` : `${h} h ${m} min`;
+  const end = new Date(Math.ceil((now.getTime() + seconds * 1000) / 60_000) * 60_000);
+  return `${wait} (at about ${end.toISOString().slice(11, 16)} UTC)`;
+}
+
 /** The hint that follows an error's message; `label` names the source in it. */
-function hintFor(err: VigueurError, label: string): string | undefined {
+function hintFor(err: VigueurError, label: string, now: Date): string | undefined {
   switch (err.kind) {
     case 'quota_exceeded':
       return err.details?.retryAfterSeconds !== undefined
-        ? `PISTE quota reached. Retry in about ${err.details.retryAfterSeconds} s.`
+        ? `PISTE quota reached. Retry in about ${formatWait(err.details.retryAfterSeconds, now)}.`
         : 'PISTE quota reached. Wait a moment and try again.';
     case 'upstream_unavailable':
       return 'PISTE is unavailable or timed out. Wait a moment and try again; if it persists, call vigueur_status.';
@@ -67,6 +83,7 @@ const sourceName = (source: SourceId | 'piste'): string =>
  * `MAX_TOOL_TEXT` is logged on stderr (`logOversize`).
  */
 export function toolError(err: unknown, ctx: ErrorContext): CallToolResult {
+  const now = ctx.now?.() ?? new Date();
   let source = sourceName(ctx.source);
   let error: { kind: string; message: string };
   let status: number | undefined;
@@ -78,7 +95,7 @@ export function toolError(err: unknown, ctx: ErrorContext): CallToolResult {
     };
   } else if (err instanceof VigueurError) {
     if (err.details?.source !== undefined) source = SOURCE_LABELS[err.details.source];
-    const hint = hintFor(err, source);
+    const hint = hintFor(err, source, now);
     error = { kind: err.kind, message: hint ? `${err.message} ${hint}` : err.message };
     status = err.details?.status;
   } else {
@@ -89,7 +106,7 @@ export function toolError(err: unknown, ctx: ErrorContext): CallToolResult {
     outcome: 'error',
     error,
     request: ctx.request,
-    ...(status !== undefined && { retrieved: isoSecond(ctx.now?.() ?? new Date()) }),
+    ...(status !== undefined && { retrieved: isoSecond(now) }),
     vigueur_version: VERSION,
   };
   const text = JSON.stringify(answer);

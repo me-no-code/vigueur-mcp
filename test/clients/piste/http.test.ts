@@ -89,11 +89,31 @@ describe('createPisteHttp', () => {
     expect(calls).toHaveLength(3);
   });
 
-  it('caps Retry-After waits at 10 s', async () => {
-    const { http, sleeps } = setup(() => json({}, 429, { 'Retry-After': '120' }));
-    const err = await failure(http.request({ method: 'GET', path: '/a' }));
+  it('waits a Retry-After of 10 s before retrying', async () => {
+    const { http, sleeps, calls } = setup(() => json({}, 429, { 'Retry-After': '10' }));
+    await failure(http.request({ method: 'GET', path: '/a' }));
     expect(sleeps).toEqual([10000, 10000]);
-    expect(err.details?.retryAfterSeconds).toBe(120);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('does not retry when Retry-After is over 10 s: the wait outlasts any retry', async () => {
+    const { http, sleeps, calls } = setup(() => json({}, 429, { 'Retry-After': '28107' }));
+    const err = await failure(http.request({ method: 'GET', path: '/a' }));
+    expect(err.kind).toBe('quota_exceeded');
+    expect(err.details?.retryAfterSeconds).toBe(28107);
+    expect(sleeps).toEqual([]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a long Retry-After after a retry ends the retries there', async () => {
+    let n = 0;
+    const { http, sleeps, calls } = setup(() =>
+      n++ === 0 ? json({}, 503) : json({}, 429, { 'Retry-After': '3600' }),
+    );
+    const err = await failure(http.request({ method: 'GET', path: '/a' }));
+    expect(err.details?.retryAfterSeconds).toBe(3600);
+    expect(sleeps).toEqual([500]);
+    expect(calls).toHaveLength(2);
   });
 
   it('ignores a non-integer Retry-After', async () => {

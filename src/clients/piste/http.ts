@@ -1,6 +1,6 @@
 import type { ErrorKind } from '../../shared/errors.js';
 import { VigueurError } from '../../shared/errors.js';
-import type { FetchLike } from '../../shared/fetch.js';
+import { errorCode, type FetchLike } from '../../shared/fetch.js';
 import type { SourceId } from '../../shared/source-id.js';
 import { SOURCE_LABELS } from '../../shared/source-id.js';
 import type { TokenProvider } from './auth.js';
@@ -72,14 +72,6 @@ function upstreamMessage(text: string): string {
 function redact(text: string, token: string): string {
   const scrubbed = token === '' ? text : text.replaceAll(token, '[redacted]');
   return scrubbed.replace(/bearer\s+\S+/gi, '[redacted]');
-}
-
-function errorCode(err: unknown): string {
-  if (err instanceof Error) {
-    const code = (err.cause as { code?: unknown } | undefined)?.code;
-    return typeof code === 'string' ? code : err.name;
-  }
-  return 'unknown';
 }
 
 function parseRetryAfter(value: string | null): number | undefined {
@@ -231,9 +223,15 @@ export function createPisteHttp(opts: {
         }
         if (res.status === 429) {
           const retryAfter = parseRetryAfter(res.headers.get('retry-after'));
-          if (retryAfter !== undefined)
-            waitMs = Math.min(retryAfter * 1000, MAX_RETRY_AFTER_WAIT_MS);
-          failure = fail('quota_exceeded', 'rate limit reached (HTTP 429)', 429, retryAfter);
+          const quota = fail('quota_exceeded', 'rate limit reached (HTTP 429)', 429, retryAfter);
+          if (retryAfter !== undefined && retryAfter * 1000 > MAX_RETRY_AFTER_WAIT_MS) {
+            // A longer wait (hours, once the day's limit is reached) outlasts any retry: one now
+            // would be refused the same way and use up one more request.
+            final.add(quota);
+            throw quota;
+          }
+          if (retryAfter !== undefined) waitMs = retryAfter * 1000;
+          failure = quota;
         } else if (res.status >= 500) {
           failure = fail('upstream_unavailable', `service error (HTTP ${res.status})`, res.status);
         } else if (res.status === 403) {
