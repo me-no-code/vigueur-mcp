@@ -4,6 +4,7 @@ import type { ArticleRef } from '../../domain/relocation.js';
 import { coversDate } from '../../domain/status-at.js';
 import type {
   ArticleView,
+  EarlierMove,
   GetArticleResult,
   Neighbour,
   RelocationView,
@@ -70,6 +71,19 @@ function relocationSentence(
   return `The next version (${when}id ${r.successor.id}) has ${wording}.`;
 }
 
+/**
+ * The text the number held before the found version now lives elsewhere: a citation from before
+ * then means that text, not the one shown. First of the warnings, as it changes what is read.
+ */
+function earlierMoveSentence(m: EarlierMove, num: string, until: IsoDate, today: IsoDate): string {
+  const labels = m.movedTo.map((r) => r.label).join('; ');
+  const moved =
+    until > today
+      ? `Earlier text will move — per Légifrance concordance, the text of art. ${num} until ${until} will be at ${labels} from that date.`
+      : `Earlier text moved — per Légifrance concordance, the text of art. ${num} until ${until} is now at ${labels}.`;
+  return `${moved} A decision or facts from before ${until} citing art. ${num} mean that text, not the one shown: read it with "at_date" before ${until}, or with "id" ${m.from.id}.`;
+}
+
 function neighbourValue(n: Neighbour | null) {
   return n === null
     ? null
@@ -85,6 +99,19 @@ function foundAnswer(a: ArticleView, opts: GetArticleAnswerOptions): FoundAnswer
   const { version } = record;
   const fullText = version.text;
   const { offset } = opts;
+  const num = version.number || '?';
+  const warnings =
+    a.earlierMove === null
+      ? a.warnings
+      : [
+          earlierMoveSentence(
+            a.earlierMove,
+            num,
+            a.earlierMove.from.validTo ?? version.validFrom,
+            opts.today,
+          ),
+          ...a.warnings,
+        ];
   if (offset > 0 && offset >= fullText.length) {
     throw new VigueurError(
       'invalid_input',
@@ -98,7 +125,7 @@ function foundAnswer(a: ArticleView, opts: GetArticleAnswerOptions): FoundAnswer
   ): FoundAnswer => ({
     source: SOURCE,
     outcome: 'found',
-    warnings: a.warnings,
+    warnings,
     id: version.id,
     link: a.url,
     status: statusValue(a.statusAt, a.asOf, version.validToUndetermined === true),
@@ -110,9 +137,7 @@ function foundAnswer(a: ArticleView, opts: GetArticleAnswerOptions): FoundAnswer
     section_id: record.sectionCid,
     note: record.nota,
     relocation:
-      a.relocation === null
-        ? null
-        : relocationSentence(a.relocation, version.number || '?', a.asOf, opts.today),
+      a.relocation === null ? null : relocationSentence(a.relocation, num, a.asOf, opts.today),
     neighbours:
       a.neighbours === undefined
         ? null

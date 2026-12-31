@@ -2,8 +2,8 @@
 title: PISTE
 level: reference
 tags: [sources, piste, quota, sandbox, production]
-summary: Understand what PISTE is, how sandbox and production differ, why one application serves both sources, how the shared quota behaves, and how Vigueur retries and times out.
-updated: 2026-11-24
+summary: Understand what PISTE is, how sandbox and production differ, why one application serves both sources, how each source's quota behaves, and how Vigueur retries and times out.
+updated: 2026-12-23
 ---
 
 # PISTE
@@ -30,13 +30,21 @@ PISTE has two environments, each with its own addresses and its own applications
 > **The environment must match the credentials**
 > Sandbox credentials work only with the sandbox setting, production credentials only with production. A mismatch is reported as rejected credentials, the same as a wrong secret, and `vigueur_status` cannot tell the two apart. Vigueur's start-up line, in its logs, names the environment in use.
 
-## The shared quota
+## Each API has its own quota
 
-PISTE limits how many requests an application can make. Observed in November 2026: the quota counter went down across Légifrance and Judilibre calls alike, which points to one quota for the application, not one per API. Vigueur does not know the exact limits.
+PISTE limits how many requests an application can make to each API. The limits count every request made with your application's credentials, whatever program sends it: Vigueur on two computers, or Vigueur and a script of yours, use up the same quotas.
 
-- A request over the limit is answered with HTTP 429. Vigueur calls this `quota_exceeded` and tells you how long to wait when PISTE says.
-- During about a hundred calls at roughly two requests a second (November 2026), no 429 was seen. Ordinary use is unlikely to reach the limit; a long series of reads, such as paging through many decisions, uses it faster.
-- `vigueur_status` shows `quota_exceeded` and the delay for a source that is rate-limited.
+Observed in December 2026:
+
+- **Légifrance and Judilibre are counted apart.** Once Légifrance's limit for the day was reached, it refused every request and asked to wait until the end of the day, while Judilibre, called with the same application and the same token, kept answering.
+- **A day ends at midnight UTC**: 01:00 in Paris in winter, 02:00 in summer. The wait PISTE gives runs until that time, so it can be several hours.
+- **Judilibre's answers report its limits**: about a million requests a day, and about 20 a second. Légifrance's answers do not report its limits, and Vigueur does not know them.
+
+What this means when you use Vigueur:
+
+- A request over a limit is answered with HTTP 429. Vigueur calls this `quota_exceeded` and gives the wait when PISTE says it, in seconds: `PISTE quota reached. Retry in about N s.` A wait of several hours means the day's limit for that source is reached. The other source may still answer.
+- During about a hundred calls at roughly two requests a second (November 2026), no 429 was seen. A long series of reads, such as paging through many decisions, uses a quota faster.
+- `vigueur_status` shows `quota_exceeded` and the wait for a source that is rate-limited.
 
 ## What Vigueur does when PISTE fails
 

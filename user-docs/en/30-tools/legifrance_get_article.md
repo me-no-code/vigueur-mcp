@@ -3,7 +3,7 @@ title: legifrance_get_article
 level: reference
 tags: [tool, legifrance, article, code]
 summary: Read one article of a French code on a given date, and see whether it was in force then and where its content moved.
-updated: 2026-11-23
+updated: 2026-12-22
 ---
 
 # legifrance_get_article
@@ -45,7 +45,9 @@ The `outcome` says which kind of answer you got: `found`, `not_in_force`, `sever
 {
   "source": "Légifrance",
   "outcome": "found",
-  "warnings": [],
+  "warnings": [
+    "Earlier text moved — per Légifrance concordance, the text of art. 1240 until 2016-10-01 is now at Code civil - art. 1342-3 (V). A decision or facts from before 2016-10-01 citing art. 1240 mean that text, not the one shown: read it with \"at_date\" before 2016-10-01, or with \"id\" LEGIARTI000006437044."
+  ],
   "id": "LEGIARTI000032041571",
   "link": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000032041571",
   "status": {
@@ -117,6 +119,16 @@ The `outcome` says which kind of answer you got: `found`, `not_in_force`, `sever
 ```
 
 When the move is in the future it reads `Content will move — per Légifrance concordance, … will be at … from <date>.` When Légifrance records no move and a next version exists, the sentence says only whether that version has the same wording: `The next version (in force from 2020-01-01, id LEGIARTI000000000002) has a different wording.` or `… has the same wording.` Vigueur compares the two texts as they are, setting aside typography alone (quote and dash styles, spacing): a change of case, accent or punctuation is a different wording. Otherwise `relocation` is `null`.
+
+An article number can be reused: until 2016-10-01, art. 1382 of the Code civil held the rule on liability for fault, which is now art. 1240; since then art. 1382 holds another text. When Légifrance records that the text of the version just before the one shown went to another article, the answer warns you first, because a decision or facts from before that date mean that other text:
+
+```
+"warnings": [
+  "Earlier text moved — per Légifrance concordance, the text of art. 1382 until 2016-10-01 is now at Code civil - art. 1240 (V). A decision or facts from before 2016-10-01 citing art. 1382 mean that text, not the one shown: read it with \"at_date\" before 2016-10-01, or with \"id\" LEGIARTI000006438819."
+]
+```
+
+When that date is after today it reads `Earlier text will move — per Légifrance concordance, … will be at … from that date.` To read the earlier text, ask again with an `at_date` before the date given, or with the `id` given.
 
 With `include_neighbours`, `neighbours` gives the previous and next article of the section. A neighbour that does not exist, or could not be read, is `null` (a warning then says why):
 
@@ -204,6 +216,8 @@ Warnings you can meet, each one an entry of `warnings`:
 - `Légifrance marks this version in force, but also records its abrogation by <text> (effective <date>).` Légifrance's label and its recorded repeal disagree; the answer shows both and decides nothing.
 - `Repeal scheduled; Légifrance has not set its date.`
 - `Could not check where this content moved (<reason>).` The article is shown without the move check.
+- `Earlier text moved — per Légifrance concordance, the text of art. <number> until <date> is now at <article>. …` The number held another text before the version shown (see above).
+- `Could not check whether this article number held another text before (<reason>).` The article is shown without that check.
 - `Could not read the neighbouring articles (<reason>).`
 
 ### A long article, cut into pages
@@ -391,6 +405,7 @@ Other errors (missing credentials, quota, source unavailable, no answer within 4
 - It reads code articles by their number, and code, law and collective agreement articles by their id. It does not read whole laws or decrees: use [`legifrance_get_text`](legifrance_get_text.md).
 - It finds an article by its number, not by its words: to find articles on a subject, use [`legifrance_search_legislation`](legifrance_search_legislation.md).
 - Where content moved, the answer relies on Légifrance's own record of concordances. Without one, it says only whether the next version has the same wording, not where the content went.
+- Whether the number held another text is checked on the version just before the one shown, through Légifrance's concordances. A move recorded on an older version, two or more versions back, is not reported: when a citation is old, give its date as `at_date`.
 
 ## Related
 

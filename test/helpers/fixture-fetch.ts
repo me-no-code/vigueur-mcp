@@ -205,6 +205,13 @@ export const LEGIFRANCE_FIXTURE_ROUTES: readonly FixtureRoute[] = [
     when: bodyField('articleId', 'LEGIARTI000032042379'),
     body: () => ({ ...(loadFixture('11-concordanceLinks-1382-old') as object), newTexts: [] }),
   },
+  // The versions before the current 1240 and before CGI 199 undecies B, read to check whether the
+  // number held another text: not recorded, so answered as versions with no concordance links.
+  ...['LEGIARTI000006437044', 'LEGIARTI000051202835'].map((articleId) => ({
+    path: '/consult/concordanceLinksArticle',
+    when: bodyField('articleId', articleId),
+    body: () => ({ oldTexts: [], newTexts: [] }),
+  })),
   // L1234-1: Code du travail and Code de la santé publique.
   {
     path: '/search',
