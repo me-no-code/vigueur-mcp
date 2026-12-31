@@ -1,18 +1,7 @@
 export type CassChamber =
-  | 'plenary'
-  | 'mixed'
-  | 'civ1'
-  | 'civ2'
-  | 'civ3'
-  | 'commercial'
-  | 'social'
-  | 'criminal';
+  'plenary' | 'mixed' | 'civ1' | 'civ2' | 'civ3' | 'commercial' | 'social' | 'criminal';
 export type CaseLawCollection =
-  | 'judicial'
-  | 'administrative'
-  | 'constitutional'
-  | 'cnil'
-  | 'financial';
+  'judicial' | 'administrative' | 'constitutional' | 'cnil' | 'financial';
 
 export const CASS_CHAMBER_LABELS: Readonly<Record<CassChamber, string>> = {
   plenary: 'Assemblée plénière',

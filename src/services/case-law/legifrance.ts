@@ -135,8 +135,7 @@ export function createSearchCaseLaw(repo: CaseLawRepository) {
 }
 
 export type LegifranceDecisionResult =
-  | { kind: 'found'; decision: LegifranceDecision }
-  | { kind: 'not_found'; id: string };
+  { kind: 'found'; decision: LegifranceDecision } | { kind: 'not_found'; id: string };
 
 export function createGetLegifranceDecision(repo: CaseLawRepository) {
   return async (input: { id: string }, ctx?: CallContext): Promise<LegifranceDecisionResult> => {

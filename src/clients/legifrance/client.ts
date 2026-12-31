@@ -65,8 +65,7 @@ function mapCodes(body: unknown): CodeInfo[] {
 }
 
 type SearchFilter =
-  | { facette: string; valeurs: string[] }
-  | { facette: string; singleDate: IsoDate };
+  { facette: string; valeurs: string[] } | { facette: string; singleDate: IsoDate };
 
 function articleNumberSearch(
   fond: 'CODE_DATE' | 'CODE_ETAT',
